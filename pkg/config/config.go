@@ -21,6 +21,14 @@ type Config struct {
 	RedisPassword string // ECOM_REDIS_PASSWORD
 	RedisDB       int    // ECOM_REDIS_DB
 	CartTTLHours  int    // ECOM_CART_TTL_HOURS
+
+	// API Gateway (Day 6)
+	AuthURL        string   // ECOM_AUTH_URL
+	CatalogURL     string   // ECOM_CATALOG_URL
+	CartURL        string   // ECOM_CART_URL
+	RateLimitRPS   float64  // ECOM_RATE_LIMIT_RPS
+	RateLimitBurst int      // ECOM_RATE_LIMIT_BURST
+	CORSOrigins    []string // ECOM_CORS_ORIGINS (comma-separated)
 }
 
 func Load() (*Config, error) {
@@ -39,6 +47,12 @@ func Load() (*Config, error) {
 	v.SetDefault("redis_password", "")
 	v.SetDefault("redis_db", 0)
 	v.SetDefault("cart_ttl_hours", 168)
+	v.SetDefault("auth_url", "http://localhost:8080")
+	v.SetDefault("catalog_url", "http://localhost:8081")
+	v.SetDefault("cart_url", "http://localhost:8082")
+	v.SetDefault("rate_limit_rps", 10)
+	v.SetDefault("rate_limit_burst", 20)
+	v.SetDefault("cors_origins", "http://localhost:3000")
 
 	v.SetEnvPrefix("ECOM")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
@@ -68,8 +82,26 @@ func Load() (*Config, error) {
 		RedisPassword: v.GetString("redis_password"),
 		RedisDB:       v.GetInt("redis_db"),
 		CartTTLHours:  v.GetInt("cart_ttl_hours"),
+
+		AuthURL:        v.GetString("auth_url"),
+		CatalogURL:     v.GetString("catalog_url"),
+		CartURL:        v.GetString("cart_url"),
+		RateLimitRPS:   v.GetFloat64("rate_limit_rps"),
+		RateLimitBurst: v.GetInt("rate_limit_burst"),
+		CORSOrigins:    splitCSV(v.GetString("cors_origins")),
 	}
 	return cfg, nil
+}
+
+// splitCSV turns "a, b,,c" into ["a" "b" "c"]. Env vars can't hold lists, so lists are comma-separated.
+func splitCSV(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if p := strings.TrimSpace(part); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (c *Config) IsProd() bool {

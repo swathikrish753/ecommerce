@@ -41,3 +41,8 @@ run-catalog:
 
 run-cart:
 	ECOM_SERVICE_NAME=cart ECOM_HTTP_PORT=8082 go run ./services/cart
+
+.PHONY: run-gateway
+
+run-gateway:
+	ECOM_SERVICE_NAME=gateway ECOM_HTTP_PORT=8000 go run ./services/gateway
