@@ -29,6 +29,11 @@ type Config struct {
 	RateLimitRPS   float64  // ECOM_RATE_LIMIT_RPS
 	RateLimitBurst int      // ECOM_RATE_LIMIT_BURST
 	CORSOrigins    []string // ECOM_CORS_ORIGINS (comma-separated)
+
+	// gRPC (Day 7)
+	GRPCPort         int    // ECOM_GRPC_PORT: where this service serves gRPC (catalog: 9081)
+	CatalogGRPCAddr  string // ECOM_CATALOG_GRPC_ADDR: host:port the cart dials
+	CatalogTimeoutMS int    // ECOM_CATALOG_TIMEOUT_MS: default per-call deadline to catalog
 }
 
 func Load() (*Config, error) {
@@ -53,6 +58,9 @@ func Load() (*Config, error) {
 	v.SetDefault("rate_limit_rps", 10)
 	v.SetDefault("rate_limit_burst", 20)
 	v.SetDefault("cors_origins", "http://localhost:3000")
+	v.SetDefault("grpc_port", 9090)
+	v.SetDefault("catalog_grpc_addr", "localhost:9081")
+	v.SetDefault("catalog_timeout_ms", 2000)
 
 	v.SetEnvPrefix("ECOM")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
@@ -89,6 +97,10 @@ func Load() (*Config, error) {
 		RateLimitRPS:   v.GetFloat64("rate_limit_rps"),
 		RateLimitBurst: v.GetInt("rate_limit_burst"),
 		CORSOrigins:    splitCSV(v.GetString("cors_origins")),
+
+		GRPCPort:         v.GetInt("grpc_port"),
+		CatalogGRPCAddr:  v.GetString("catalog_grpc_addr"),
+		CatalogTimeoutMS: v.GetInt("catalog_timeout_ms"),
 	}
 	return cfg, nil
 }

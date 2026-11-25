@@ -1,0 +1,45 @@
+syntax = "proto3";
+
+// Package names are versioned (v1) so a breaking v2 can live next to v1
+// while old clients migrate.
+package catalog.v1;
+
+option go_package = "github.com/swathikrish753/ecommerce/gen/go/catalog/v1;catalogv1";
+
+// CatalogService is the internal, service-to-service API of the catalog.
+// The public storefront still uses REST/JSON through the gateway; gRPC is
+// for east-west traffic inside the cluster.
+service CatalogService {
+  // GetProductBySKU returns one product. NOT_FOUND if the SKU does not exist.
+  rpc GetProductBySKU(GetProductBySKURequest) returns (GetProductBySKUResponse);
+
+  // BatchGetProducts returns every product it finds for the given SKUs.
+  // Missing SKUs are simply absent from the response (no error), so one call
+  // replaces N calls when the cart prices all its lines.
+  rpc BatchGetProducts(BatchGetProductsRequest) returns (BatchGetProductsResponse);
+}
+
+message Product {
+  string id = 1;
+  string sku = 2;
+  string name = 3;
+  string category = 4;
+  // Money is integer cents, never float (same rule as the Mongo document).
+  int64 price_cents = 5;
+}
+
+message GetProductBySKURequest {
+  string sku = 1;
+}
+
+message GetProductBySKUResponse {
+  Product product = 1;
+}
+
+message BatchGetProductsRequest {
+  repeated string skus = 1;
+}
+
+message BatchGetProductsResponse {
+  repeated Product products = 1;
+}
