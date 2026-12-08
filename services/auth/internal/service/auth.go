@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/swathikrish753/ecommerce/services/auth/internal/domain"
@@ -17,12 +18,14 @@ var ErrInvalidCredentials = errors.New("invalid email or password")
 // Auth depends on the repository INTERFACE, not on Postgres.
 type Auth struct {
 	repo      domain.UserRepository
+	events    domain.EventPublisher
 	jwtSecret []byte
 	jwtTTL    time.Duration
+	log       *logrus.Entry
 }
 
-func NewAuth(repo domain.UserRepository, jwtSecret string, ttl time.Duration) *Auth {
-	return &Auth{repo: repo, jwtSecret: []byte(jwtSecret), jwtTTL: ttl}
+func NewAuth(repo domain.UserRepository, events domain.EventPublisher, jwtSecret string, ttl time.Duration, log *logrus.Entry) *Auth {
+	return &Auth{repo: repo, events: events, jwtSecret: []byte(jwtSecret), jwtTTL: ttl, log: log}
 }
 
 func (a *Auth) Register(ctx context.Context, email, password string) (*domain.User, error) {
@@ -34,6 +37,14 @@ func (a *Auth) Register(ctx context.Context, email, password string) (*domain.Us
 	u := &domain.User{Email: email, PasswordHash: string(hash)}
 	if err := a.repo.Create(ctx, u); err != nil {
 		return nil, err
+	}
+
+	// The user row is committed. A failed publish must not turn a successful
+	// sign-up into a 500, so we log and move on: the welcome email is "nice to
+	// have". This gap (DB write succeeded, event lost) is the dual-write
+	// problem; Day 10's transactional outbox closes it.
+	if err := a.events.UserRegistered(ctx, u); err != nil {
+		a.log.WithError(err).WithField("user_id", u.ID).Error("publish user.registered failed")
 	}
 	return u, nil
 }

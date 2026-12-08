@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/wait"
 	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 	"go.mongodb.org/mongo-driver/mongo/readpref"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/swathikrish753/ecommerce/services/catalog/internal/domain"
 	"github.com/swathikrish753/ecommerce/services/catalog/internal/repository"
@@ -83,5 +83,43 @@ func TestProductMongo_CreateGetListUnique(t *testing.T) {
 	}
 	if len(items) < 1 {
 		t.Fatalf("want >=1 item, got %d", len(items))
+	}
+}
+
+func TestProductMongo_GetBySKU(t *testing.T) {
+	db := setupMongo(t)
+	repo := repository.NewProductMongo(db)
+	ctx := context.Background()
+
+	if err := repo.EnsureIndexes(ctx); err != nil {
+		t.Fatalf("indexes: %v", err)
+	}
+	for _, p := range []*domain.Product{
+		{SKU: "MUG-1", Name: "Mug", PriceCents: 1299},
+		{SKU: "PEN-1", Name: "Pen", PriceCents: 199},
+	} {
+		if err := repo.Create(ctx, p); err != nil {
+			t.Fatalf("create %s: %v", p.SKU, err)
+		}
+	}
+
+	got, err := repo.GetBySKU(ctx, "MUG-1")
+	if err != nil {
+		t.Fatalf("get by sku: %v", err)
+	}
+	if got.Name != "Mug" || got.PriceCents != 1299 || got.ID == "" {
+		t.Fatalf("unexpected product: %+v", got)
+	}
+
+	if _, err := repo.GetBySKU(ctx, "NOPE"); err != domain.ErrProductNotFound {
+		t.Fatalf("want ErrProductNotFound, got %v", err)
+	}
+
+	batch, err := repo.GetBySKUs(ctx, []string{"MUG-1", "PEN-1", "NOPE"})
+	if err != nil {
+		t.Fatalf("get by skus: %v", err)
+	}
+	if len(batch) != 2 {
+		t.Fatalf("want 2 products (missing sku skipped), got %d", len(batch))
 	}
 }

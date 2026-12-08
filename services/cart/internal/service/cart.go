@@ -16,18 +16,51 @@ var (
 const maxQuantity = 99
 
 type Cart struct {
-	repo domain.CartRepository
+	repo    domain.CartRepository
+	catalog domain.ProductCatalog
 }
 
-func NewCart(repo domain.CartRepository) *Cart {
-	return &Cart{repo: repo}
+func NewCart(repo domain.CartRepository, catalog domain.ProductCatalog) *Cart {
+	return &Cart{repo: repo, catalog: catalog}
 }
 
+// Get loads the cart from Redis and prices it with ONE batch call to the catalog.
+// If the catalog is down the cart still loads, unpriced: reading your cart should
+// not fail just because a dependency is slow (graceful degradation).
 func (s *Cart) Get(ctx context.Context, userID string) (*domain.Cart, error) {
 	if userID == "" {
 		return nil, ErrNoUser
 	}
-	return s.repo.Get(ctx, userID)
+	cart, err := s.repo.Get(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if len(cart.Items) == 0 {
+		cart.Priced = true
+		return cart, nil
+	}
+
+	skus := make([]string, 0, len(cart.Items))
+	for _, it := range cart.Items {
+		skus = append(skus, it.SKU)
+	}
+	products, err := s.catalog.GetProducts(ctx, skus)
+	if err != nil {
+		return cart, nil // Priced stays false
+	}
+
+	for _, it := range cart.Items {
+		p, ok := products[it.SKU]
+		if !ok {
+			continue // product was deleted from the catalog after it was added
+		}
+		it.Name = p.Name
+		it.UnitPriceCents = p.PriceCents
+		it.LineTotalCents = p.PriceCents * it.Quantity
+		cart.TotalCents += it.LineTotalCents
+	}
+	cart.Priced = true
+	return cart, nil
 }
 
 // AddItem adds qty of sku. If the line would exceed maxQuantity the increment is rolled back.
@@ -37,6 +70,11 @@ func (s *Cart) AddItem(ctx context.Context, userID, sku string, qty int64) (int6
 	}
 	if sku == "" || qty <= 0 || qty > maxQuantity {
 		return 0, ErrInvalidItem
+	}
+	// Day 7: only real products go in a cart. Unlike Get, this fails closed: if the
+	// catalog can't answer we return ErrCatalogUnavailable rather than guess.
+	if _, err := s.catalog.GetProduct(ctx, sku); err != nil {
+		return 0, err
 	}
 	n, err := s.repo.AddItem(ctx, userID, sku, qty)
 	if err != nil {

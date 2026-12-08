@@ -25,3 +25,9 @@ type UserRepository interface {
 	Create(ctx context.Context, u *User) error
 	GetByEmail(ctx context.Context, email string) (*User, error)
 }
+
+// EventPublisher announces things that happened to users. The service depends on
+// this interface; the RabbitMQ adapter lives in internal/events.
+type EventPublisher interface {
+	UserRegistered(ctx context.Context, u *User) error
+}

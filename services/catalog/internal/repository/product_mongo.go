@@ -77,6 +77,36 @@ func (r *ProductMongo) GetByID(ctx context.Context, id string) (*domain.Product,
 	return &p, nil
 }
 
+func (r *ProductMongo) GetBySKU(ctx context.Context, sku string) (*domain.Product, error) {
+	var p domain.Product
+	err := r.coll.FindOne(ctx, bson.M{"sku": sku}).Decode(&p)
+	if err != nil {
+		if errors.Is(err, mongo.ErrNoDocuments) {
+			return nil, domain.ErrProductNotFound
+		}
+		return nil, fmt.Errorf("find product by sku: %w", err)
+	}
+	return &p, nil
+}
+
+// GetBySKUs is one round trip ($in on the unique sku index) instead of N FindOne calls.
+func (r *ProductMongo) GetBySKUs(ctx context.Context, skus []string) ([]*domain.Product, error) {
+	if len(skus) == 0 {
+		return nil, nil
+	}
+	cur, err := r.coll.Find(ctx, bson.M{"sku": bson.M{"$in": skus}})
+	if err != nil {
+		return nil, fmt.Errorf("find products by skus: %w", err)
+	}
+	defer cur.Close(ctx)
+
+	var out []*domain.Product
+	if err := cur.All(ctx, &out); err != nil {
+		return nil, fmt.Errorf("decode products: %w", err)
+	}
+	return out, nil
+}
+
 func (r *ProductMongo) List(ctx context.Context, category, afterID string, limit int64) ([]*domain.Product, error) {
 	filter := bson.M{}
 	if category != "" {
