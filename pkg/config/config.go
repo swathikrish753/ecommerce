@@ -34,6 +34,12 @@ type Config struct {
 	GRPCPort         int    // ECOM_GRPC_PORT: where this service serves gRPC (catalog: 9081)
 	CatalogGRPCAddr  string // ECOM_CATALOG_GRPC_ADDR: host:port the cart dials
 	CatalogTimeoutMS int    // ECOM_CATALOG_TIMEOUT_MS: default per-call deadline to catalog
+
+	// RabbitMQ (Day 8)
+	AMQPURL            string // ECOM_AMQP_URL
+	NotifyPrefetch     int    // ECOM_NOTIFY_PREFETCH: unacked messages the consumer may hold
+	NotifyMaxAttempts  int    // ECOM_NOTIFY_MAX_ATTEMPTS: total tries before a message goes to the DLQ
+	NotifyRetryDelayMS int    // ECOM_NOTIFY_RETRY_DELAY_MS: wait between tries (retry queue TTL)
 }
 
 func Load() (*Config, error) {
@@ -61,6 +67,10 @@ func Load() (*Config, error) {
 	v.SetDefault("grpc_port", 9090)
 	v.SetDefault("catalog_grpc_addr", "localhost:9081")
 	v.SetDefault("catalog_timeout_ms", 2000)
+	v.SetDefault("amqp_url", "amqp://ecom:ecom_pass@localhost:5672/")
+	v.SetDefault("notify_prefetch", 10)
+	v.SetDefault("notify_max_attempts", 5)
+	v.SetDefault("notify_retry_delay_ms", 5000)
 
 	v.SetEnvPrefix("ECOM")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
@@ -101,6 +111,11 @@ func Load() (*Config, error) {
 		GRPCPort:         v.GetInt("grpc_port"),
 		CatalogGRPCAddr:  v.GetString("catalog_grpc_addr"),
 		CatalogTimeoutMS: v.GetInt("catalog_timeout_ms"),
+
+		AMQPURL:            v.GetString("amqp_url"),
+		NotifyPrefetch:     v.GetInt("notify_prefetch"),
+		NotifyMaxAttempts:  v.GetInt("notify_max_attempts"),
+		NotifyRetryDelayMS: v.GetInt("notify_retry_delay_ms"),
 	}
 	return cfg, nil
 }

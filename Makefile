@@ -58,3 +58,8 @@ proto:
 		--go_out=gen/go --go_opt=paths=source_relative \
 		--go-grpc_out=gen/go --go-grpc_opt=paths=source_relative \
 		proto/catalog/v1/catalog.proto
+
+.PHONY: run-notification
+
+run-notification:
+	ECOM_SERVICE_NAME=notification ECOM_HTTP_PORT=8083 go run ./services/notification
